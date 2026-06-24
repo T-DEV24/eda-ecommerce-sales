@@ -1,0 +1,184 @@
+---
+title: "EDA Ventes E-Commerce"
+author: "TCHEUDJO Clotaire"
+date: "`r Sys.Date()`"
+output:
+  html_document: default
+  pdf_document: default
+---
+
+```{r, echo=FALSE, warning=FALSE, message=FALSE}
+library(dplyr)
+library(ggplot2)
+library(FactoMineR)
+library(tidyr)
+library(readr)
+library(lubridate)
+library(corrplot)
+```
+
+## Chargement CSV avec readr, gestion des NA et doublons
+
+### Importation de la base de donnees csv
+
+```{r}
+ecom_data = read_csv("data.csv", show_col_types = F)
+```
+
+
+### gestion des NA
+
+- Compte le nombre de NA
+
+```{r}
+sum(is.na(ecom_data))
+```
+
+- Supprimer les NA
+
+```{r}
+ecom_data <- ecom_data %>%
+    drop_na()
+```
+
+### Gestion des doublons
+
+- Compter les doublons
+
+```{r}
+sum(duplicated(ecom_data))
+```
+
+- Voir les lignes dupliquer
+
+```{r}
+ecom_data[duplicated(ecom_data), ]
+```
+
+- Supprimer les doublons
+
+```{r}
+ecom_data <- distinct(ecom_data)
+```
+
+- Verifications du nettoyages
+
+```{r, echo=FALSE}
+nrow(ecom_data)
+```
+
+## Analyse temporelle avec lubridate (ventes par mois, heure, jour semaine)
+
+- Recuperation des mois, jour de la semaine et heure et creation de ses colones
+
+```{r}
+ecom_data$InvoiceDate <- mdy_hm(ecom_data$InvoiceDate)
+
+ecom_data$mois <- month(ecom_data$InvoiceDate)
+ecom_data$heure <- hour(ecom_data$InvoiceDate)
+ecom_data$jour_semaine <- wday(ecom_data$InvoiceDate, label = TRUE)
+```
+
+- Compter les NA creer
+
+```{r}
+sum(is.na(ecom_data$InvoiceDate))
+```
+
+### - Vente par mois
+```{r}
+ecom_data_mois <- ecom_data %>% 
+  group_by(mois) %>% 
+  summarise(Quantity = n())
+ecom_data_mois
+```
+
+### - Vente par jour 
+
+```{r}
+ecom_data_jour <- ecom_data %>% 
+  group_by(jour_semaine) %>% 
+  summarise(Quantity = n())
+ecom_data_jour
+```
+
+### - Vente par heure
+
+```{r}
+ecom_data_heure <- ecom_data %>% 
+  group_by(heure) %>% 
+  summarise(Quantity = n())
+ecom_data_heure
+```
+```{r}
+ecom_data_heure %>% 
+  arrange(desc(Quantity)) %>% 
+  slice_max(Quantity, n = 5)
+```
+
+## Top 10 produits, top 10 pays (dplyr group_by + summarise)
+
+### - Top 10 produits
+```{r}
+ecom_data_top10_produit <- ecom_data %>% 
+  group_by(Description) %>% 
+  summarise(total_quantity = sum(Quantity)) %>% 
+  arrange(desc(total_quantity)) %>% 
+  slice_max(total_quantity, n = 10)
+
+ecom_data_top10_produit
+```
+
+###  - Top 10 pays
+
+```{r yo}
+ecom_data_top10_pays <- ecom_data %>% 
+  group_by(Country) %>% 
+  summarise(total_quantity = sum(Quantity)) %>% 
+  arrange(desc(total_quantity)) %>% 
+  slice_max(total_quantity, n = 10)
+
+ecom_data_top10_pays
+```
+
+
+## Corrélations et heatmap avec corrplot
+
+
+# Analyse Avancée {.tabset .tabset-fade}
+
+## Corrélations et Heatmap
+
+Dans cette section, nous analysons les relations entre les différentes variables numériques de notre jeu de données (Prix unitaire, Quantité, Chiffre d'affaires, etc.).
+
+```{r correlation_plot, message=FALSE, warning=FALSE}
+#  sélection des variables numériques
+data_num <- ecom_data %>%
+  select(where(is.numeric)) %>%
+  na.omit()
+
+# Calcul de la matrice de corrélation
+matrice_corr <- cor(data_num)
+
+# Génération de la heatmap
+corrplot(matrice_corr, 
+         method = "color",       # Utilise des carrés colorés
+         type = "upper",         # Affiche uniquement la moitié supérieure
+         order = "hclust",       # Regroupe les variables similaires
+         addCoef.col = "black",  # Ajoute les coefficients textuels
+         tl.col = "black",       # Couleur des étiquettes de texte
+         tl.srt = 45,            # Rotation des étiquettes
+         diag = FALSE)           # Masque la diagonale (corrélation de 1 avec soi-même)
+```
+
+### Conclusion de l'analyse de corrélation
+
+L'analyse de la matrice de corrélation révèle l'absence de relation linéaire significative entre les variables numériques de notre jeu de données (les coefficients sont tous proches de 0). 
+
+Deux enseignements clés peuvent en être tirés :
+* **Comportement d'achat stable** : La relation nulle (0.00) entre la quantité (`Quantity`) et le prix unitaire (`UnitPrice`) montre que le volume d'articles commandés par ligne n'est pas dicté de manière globale par le prix de base du produit.
+* **Limites des indicateurs temporels globaux** : Les variables temporelles (`mois` et `heure`) n'indiquent aucune tendance linéaire continue. Cela signifie, par exemple, que le passage des mois n'entraîne pas une hausse ou une baisse mathématique continue des prix ou des volumes.
+
+**Recommandation pour la suite de l'étude** : Ces résultats indiquent que les comportements d'achat et les saisonnalités ne suivent pas une logique linéaire globale. Pour identifier les leviers de performance, il est recommandé de segmenter l'analyse en étudiant le chiffre d'affaires cumulé par groupe de produits, par pays, ou via des graphiques de répartition horaire.
+
+
